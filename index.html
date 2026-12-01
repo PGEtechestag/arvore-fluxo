@@ -1,0 +1,1314 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Árvore de Fluxo Processual — Caminhos mais comuns</title>
+
+  <!-- Tailwind CSS (CDN) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'Segoe UI', 'sans-serif'] },
+          colors: {
+            brand: {
+              50: '#EEF1F7', 100: '#DDE3EF', 200: '#B9C4DC', 300: '#8F9FC4',
+              400: '#6A7FAE', 500: '#455B8A', 600: '#30497D', 700: '#253C6D',
+              800: '#1B2D54', 900: '#121F3B'
+            }
+          }
+        }
+      }
+    };
+
+    
+  </script>
+  
+
+  <!-- vis-network (CDN) -->
+  <script src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
+  <script>
+    // fallback: se o unpkg estiver bloqueado/fora do ar, tenta o jsDelivr
+    window.vis || document.write('<script src="https://cdn.jsdelivr.net/npm/vis-network/standalone/umd/vis-network.min.js"><\/script>');
+  </script>
+
+  <style>
+    body { background: linear-gradient(160deg, #F6F8FC 0%, #EAEEF6 50%, #DDE3EF 100%); }
+
+    /* --- rodinha de carregamento (spinner) em tons de laranja --- */
+    .spinner {
+      width: 68px; height: 68px; border-radius: 9999px;
+      border: 6px solid #DDE3EF; border-top-color: #30497D;
+      border-right-color: #6A7FAE;
+      animation: spin 0.9s linear infinite;
+    }
+    .spinner-sm {
+      width: 18px; height: 18px; border-radius: 9999px;
+      border: 3px solid rgba(255,255,255,.45); border-top-color: #fff;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @keyframes pulse-soft { 0%,100% { opacity: .55 } 50% { opacity: 1 } }
+    .pulse-soft { animation: pulse-soft 1.5s ease-in-out infinite; }
+
+    /* --- rede --- */
+    #rede { width: 100%; height: calc(100vh - 210px); min-height: 460px; }
+    #rede .vis-network:focus { outline: none; }
+
+    /* --- barras de rolagem laranja --- */
+    .scroll-orange::-webkit-scrollbar { width: 10px; height: 10px; }
+    .scroll-orange::-webkit-scrollbar-track { background: #EEF1F7; border-radius: 8px; }
+    .scroll-orange::-webkit-scrollbar-thumb { background: #8F9FC4; border-radius: 8px; }
+    .scroll-orange::-webkit-scrollbar-thumb:hover { background: #6A7FAE; }
+
+    /* --- sliders laranja --- */
+    input[type="range"] { -webkit-appearance: none; appearance: none; height: 8px;
+      background: #DDE3EF; border-radius: 9999px; outline: none; }
+    input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none;
+      width: 20px; height: 20px; border-radius: 9999px; background: #30497D;
+      border: 3px solid #fff; box-shadow: 0 1px 4px rgba(48,73,125,.45); cursor: pointer; }
+    input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border-radius: 9999px;
+      background: #30497D; border: 3px solid #ffffff; cursor: pointer; }
+
+    @keyframes fade-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+    .fade-in { animation: fade-in .35s ease-out both; }
+
+    /* --- tooltip dos nós (sobrescreve o padrão feio do vis-network) --- */
+    div.vis-tooltip {
+      background: #ffffff !important;
+      border: 1px solid #B9C4DC !important;
+      border-radius: 10px !important;
+      box-shadow: 0 6px 18px rgba(27,45,84, .18) !important;
+      padding: 10px 12px !important;
+      max-width: 260px;
+      white-space: normal !important;
+      font-family: 'Inter', system-ui, sans-serif !important;
+      color: #2B3447 !important;
+      z-index: 60 !important;
+    }
+    .tooltip-no { font-size: 12px; line-height: 1.5; }
+    .tooltip-no b { color: #1B2D54; }
+  </style>
+</head>
+
+<body class="font-sans text-stone-700 min-h-screen">
+
+  <!-- ===================== SPINNER / OVERLAY DE CARREGAMENTO ===================== -->
+  <div id="overlay" class="fixed inset-0 z-50 hidden items-center justify-center
+                            bg-brand-50/80 backdrop-blur-sm">
+    <div class="flex flex-col items-center gap-4">
+      <div class="spinner"></div>
+      <p id="overlay-texto" class="pulse-soft font-semibold text-brand-700">
+        Processando os caminhos…
+      </p>
+    </div>
+  </div>
+
+  <!-- ===================== CABEÇALHO ===================== -->
+  <header class="bg-white/85 backdrop-blur border-b border-brand-100 shadow-sm sticky top-0 z-40">
+    <div class="max-w-[1600px] mx-auto px-6 py-2.5 flex items-center gap-4">
+      <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-brand-400 to-brand-600
+                  flex items-center justify-center shadow-lg shadow-brand-200 shrink-0">
+        <svg class="w-6 h-6 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="4" r="2.2"/><circle cx="5" cy="19" r="2.2"/><circle cx="19" cy="19" r="2.2"/>
+          <path d="M12 6.2v5.3M12 11.5l-5.6 5.4M12 11.5l5.6 5.4"/>
+        </svg>
+      </div>
+      <div class="min-w-0">
+        <h1 class="text-lg sm:text-xl font-bold text-stone-800 leading-tight truncate">
+          Árvore de Fluxo Processual
+        </h1>
+        <p class="text-xs sm:text-sm text-stone-500 truncate">
+          Caminhos mais comuns por assunto · probabilidades de transição (Markov)
+        </p>
+      </div>
+      <span id="badge-dados" class="ml-auto hidden sm:inline-flex items-center gap-2
+             text-xs font-medium px-3 py-1.5 rounded-full bg-brand-50 text-brand-700
+             border border-brand-200"></span>
+    </div>
+  </header>
+
+  <main class="max-w-[1600px] mx-auto px-6 py-4 space-y-4">
+
+    <!-- ===================== PAINEL DE CONTROLE (compacto e fixo ao rolar) ===================== -->
+    <section id="controles" class="sticky z-30 bg-white/95 backdrop-blur rounded-2xl border border-brand-100 shadow-sm shadow-brand-50 px-4 py-3 fade-in"
+             style="top: calc(var(--hdr, 76px) + 8px)">
+      <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-[minmax(240px,1.5fr)_minmax(180px,1fr)_minmax(180px,1fr)_auto] gap-x-5 gap-y-3 items-end">
+
+        <!-- assunto -->
+        <div>
+          <label for="assunto" class="block text-[11px] font-semibold text-stone-600 mb-1">Assunto</label>
+          <div class="relative">
+            <select id="assunto"
+              class="w-full appearance-none rounded-lg border border-brand-200 bg-white
+                     px-3 py-2 pr-9 text-sm text-stone-700 font-medium
+                     focus:outline-none focus:ring-2 focus:ring-brand-400 focus:border-brand-400
+                     cursor-pointer disabled:opacity-60">
+              <option value="">Carregando assuntos…</option>
+            </select>
+            <svg class="w-4 h-4 text-brand-500 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                 viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+              <path d="m6 9 6 6 6-6"/>
+            </svg>
+          </div>
+        </div>
+
+        <!-- min-n -->
+        <div>
+          <label class="flex items-center justify-between text-[11px] font-semibold text-stone-600 mb-1.5">
+            <span>Remover fluxos raros <span class="font-normal text-stone-400">(poda)</span></span>
+            <span id="min-n-val" class="px-1.5 py-0.5 rounded-md bg-brand-50 text-brand-700 border border-brand-200">3</span>
+          </label>
+          <input id="min-n" type="range" min="1" max="100" value="3" class="w-full cursor-pointer" />
+        </div>
+
+        <!-- max-depth -->
+        <div>
+          <label class="flex items-center justify-between text-[11px] font-semibold text-stone-600 mb-1.5">
+            <span>Profundidade <span class="font-normal text-stone-400">(0 = todas)</span></span>
+            <span id="max-depth-val" class="px-1.5 py-0.5 rounded-md bg-brand-50 text-brand-700 border border-brand-200">0</span>
+          </label>
+          <input id="max-depth" type="range" min="0" max="30" value="0" class="w-full cursor-pointer" />
+        </div>
+
+        <!-- botões -->
+        <div class="flex flex-wrap items-center gap-2 md:col-span-2 xl:col-span-1">
+          <button id="btn-gerar"
+            class="inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold
+                   text-white bg-gradient-to-br from-brand-500 to-brand-600
+                   shadow-md shadow-brand-200 hover:from-brand-600 hover:to-brand-700
+                   active:scale-[.98] transition disabled:opacity-60">
+            <span id="btn-gerar-spin" class="spinner-sm hidden"></span>
+            <span id="btn-gerar-txt">Gerar árvore</span>
+          </button>
+          <button id="btn-dominante"
+            class="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold
+                   text-brand-700 bg-brand-100 border border-brand-200
+                   hover:bg-brand-200 active:scale-[.98] transition">
+            Focar dominante
+          </button>
+          <button id="btn-recarregar"
+            class="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold
+                   text-stone-600 bg-stone-100 border border-stone-200
+                   hover:bg-stone-200 active:scale-[.98] transition">
+            Recarregar dados
+          </button>
+        </div>
+
+        <!-- prévia da poda (calculada na hora, a partir da árvore original) -->
+        <p id="previa-poda" class="hidden md:col-span-2 xl:col-span-4 text-[11px] text-stone-500 leading-relaxed"></p>
+      </div>
+    </section>
+
+    <!-- ============ FAIXA COMPACTA: COMPARATIVO + INDICADORES ============ -->
+    <section id="metricas" class="hidden bg-white rounded-xl border border-brand-100 shadow-sm px-4 py-3">
+      <div class="flex flex-wrap items-stretch gap-x-6 gap-y-3">
+
+        <!-- ===================== COMPARATIVO: ORIGINAL × PODADA ===================== -->
+        <div id="comparativo" class="hidden min-w-0 flex-1 basis-[460px]">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <h2 class="text-xs font-bold text-stone-700 flex items-center gap-2">
+              <span class="w-1.5 h-3.5 rounded-full bg-brand-500"></span> Árvore original × podada
+            </h2>
+            <div class="flex items-center gap-1.5">
+              <button id="btn-resumo" type="button" aria-expanded="false"
+                class="rounded-lg px-2.5 py-1 text-[11px] font-semibold text-stone-500 bg-stone-100 border border-stone-200
+                       hover:bg-stone-200 transition">
+                Detalhes ▾
+              </button>
+              <button id="btn-original" type="button"
+                class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-[11px] font-semibold
+                       text-brand-700 bg-brand-100 border border-brand-200
+                       hover:bg-brand-200 active:scale-[.98] transition disabled:opacity-50 disabled:cursor-not-allowed">
+                Ver árvore original
+              </button>
+            </div>
+          </div>
+
+          <div id="cmp-tabela" class="space-y-1"></div>
+
+          <div class="mt-2 flex items-center gap-3">
+            <span class="text-[11px] text-stone-500 whitespace-nowrap">Estrutura mantida</span>
+            <div class="flex-1 h-1.5 rounded-full bg-brand-100 overflow-hidden">
+              <div id="cmp-barra" class="h-full rounded-full bg-brand-500 transition-all" style="width:100%"></div>
+            </div>
+            <span id="cmp-barra-txt" class="text-[11px] font-semibold text-stone-700 whitespace-nowrap"></span>
+          </div>
+
+          <p id="cmp-resumo" class="hidden mt-2 text-[11px] leading-relaxed text-stone-500"></p>
+        </div>
+
+        <!-- indicadores -->
+        <div class="flex sm:flex-col xl:flex-row gap-3 shrink-0 items-stretch">
+          <div class="rounded-lg border border-brand-100 bg-brand-50/40 px-3.5 py-2.5 min-w-[170px]"
+               title="Produto das probabilidades de transição P(v|u) ao longo do caminho dominante: a chance de um processo seguir exatamente esse trajeto.">
+            <p class="text-[10px] uppercase tracking-wide text-stone-400 font-semibold">P(caminho dominante)</p>
+            <p id="m-p-dominante" class="text-xl font-bold text-brand-600 leading-tight">—</p>
+          </div>
+          <div class="rounded-lg border border-brand-100 bg-brand-50/40 px-3.5 py-2.5 min-w-[190px]"
+               title="Média de dias: até a 1ª conclusão, ou das transições que chegam em cada posição (nível) da árvore.">
+            <div class="flex items-center justify-between gap-2">
+              <p class="text-[10px] uppercase tracking-wide text-stone-400 font-semibold">μ dias</p>
+              <select id="sel-dias"
+                class="max-w-[110px] text-[11px] font-semibold text-brand-700 bg-white border border-brand-200
+                       rounded-md px-1.5 py-0.5 focus:outline-none focus:ring-1 focus:ring-brand-400 cursor-pointer">
+                <option value="conclusao">1ª conclusão</option>
+              </select>
+            </div>
+            <p id="m-tempo" class="text-xl font-bold text-brand-600 leading-tight">—</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== ÁRVORE + PAINEL LATERAL ===================== -->
+    <section class="grid grid-cols-1 xl:grid-cols-12 gap-5">
+
+      <!-- rede -->
+      <div class="xl:col-span-9 bg-white rounded-2xl border border-brand-100 shadow-sm p-3 relative">
+        <div id="rede"></div>
+
+        <!-- estado vazio -->
+        <div id="vazio" class="absolute inset-0 flex flex-col items-center justify-center gap-3 text-center p-8">
+          <div class="w-14 h-14 rounded-2xl bg-brand-50 border border-brand-200
+                      flex items-center justify-center">
+            <svg class="w-7 h-7 text-brand-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="4" r="2.2"/><circle cx="5" cy="19" r="2.2"/><circle cx="19" cy="19" r="2.2"/>
+              <path d="M12 6.2v5.3M12 11.5l-5.6 5.4M12 11.5l5.6 5.4"/>
+            </svg>
+          </div>
+          <p id="vazio-titulo" class="text-sm font-semibold text-stone-600">Escolha um assunto e clique em “Gerar árvore”</p>
+          <p id="vazio-sub" class="text-xs text-stone-400 max-w-sm">
+            A árvore mostra os caminhos de andamentos mais comuns. Cada aresta mostra a % de todos os processos que chegaram até aquele passo (o número só diminui ao descer). Dá para dar zoom, arrastar os nós e clicar em qualquer
+            nó para ver os detalhes.
+          </p>
+        </div>
+
+        <!-- mini barra de ferramentas da rede -->
+        <div class="absolute top-4 left-4 flex items-center gap-1.5 bg-white/95 border border-brand-100
+                    rounded-lg shadow-sm px-1.5 py-1">
+          <button id="btn-zoom-in" title="Aproximar"
+            class="w-7 h-7 rounded-md text-brand-600 hover:bg-brand-50 font-bold">+</button>
+          <button id="btn-zoom-out" title="Afastar"
+            class="w-7 h-7 rounded-md text-brand-600 hover:bg-brand-50 font-bold">−</button>
+          <button id="btn-fit" title="Ajustar à tela"
+            class="w-7 h-7 rounded-md text-brand-600 hover:bg-brand-50 text-xs font-bold">⤢</button>
+          <span id="legenda-dominante" class="hidden sm:inline-flex items-center gap-1 pl-1.5 pr-1
+                text-[11px] font-semibold text-brand-700 border-l border-brand-100 ml-0.5">
+            <span class="w-3 h-1 rounded-full bg-brand-500 inline-block"></span>
+            caminho dominante
+          </span>
+        </div>
+      </div>
+
+      <!-- ===================== PAINEL LATERAL ===================== -->
+      <aside class="xl:col-span-3 space-y-4">
+
+        <!-- detalhes do nó selecionado -->
+        <div class="bg-white rounded-2xl border border-brand-100 shadow-sm p-4">
+          <h2 class="text-sm font-bold text-stone-700 mb-3 flex items-center gap-2">
+            <span class="w-1.5 h-4 rounded-full bg-brand-500"></span> Detalhes do nó
+          </h2>
+          <div id="detalhe" class="text-xs text-stone-500 leading-relaxed">
+            Clique em um nó da árvore para ver os detalhes.
+          </div>
+        </div>
+
+        <!-- Painel de Rotas Alternativas / Sugestões a partir do nó selecionado -->
+        <div class="bg-white rounded-2xl border border-brand-100 shadow-sm p-4">
+          <h2 class="text-sm font-bold text-stone-700 mb-2 flex items-center gap-2">
+            <span class="w-1.5 h-4 rounded-full bg-brand-500"></span> Rotas possíveis a partir daqui
+          </h2>
+          <p class="text-[11px] text-stone-400 mb-3">Próximos passos prováveis segundo o modelo de Markov:</p>
+          <div id="rotas-alternativas" class="space-y-2 text-xs text-stone-600">
+            <span class="text-stone-400">Clique em um nó da árvore para ver as opções.</span>
+          </div>
+        </div>
+
+        <!-- legenda -->
+        <div class="bg-white rounded-2xl border border-brand-100 shadow-sm p-4">
+          <h2 class="text-sm font-bold text-stone-700 mb-3 flex items-center gap-2">
+            <span class="w-1.5 h-4 rounded-full bg-brand-500"></span> Legenda
+          </h2>
+          <ul class="space-y-2.5 text-xs text-stone-600">
+            <li class="flex items-center gap-2.5">
+              <span class="w-4 h-4 rounded shrink-0" style="background:#1B2D54"></span> Início do processo
+            </li>
+            <li class="flex items-center gap-2.5">
+              <span class="w-4 h-4 rounded shrink-0" style="background:#8F9FC4"></span>
+              Andamento — quanto mais escuro, mais adiante no fluxo
+            </li>
+            <li class="flex items-center gap-2.5">
+              <span class="w-4 h-4 rounded shrink-0 rotate-45" style="background:#F2842F;border:2px solid #C25F12"></span>
+              Conclusão (gatilho em laranja)
+            </li>
+            <li class="flex items-center gap-2.5">
+              <span class="w-4 h-4 rounded shrink-0 border-4" style="background:#DDE3EF;border-color:#121F3B"></span>
+              Desfecho (último movimento)
+            </li>
+            <li class="flex items-center gap-2.5">
+              <span class="w-4 h-4 rounded shrink-0" style="background:#D6D3D1;border:2px dashed #A8A29E"></span>
+              Outros — rotas podadas, agrupadas (borda tracejada)
+            </li>
+            <li class="flex items-center gap-2.5">
+              <span class="w-4 h-4 rounded shrink-0 opacity-30" style="background:#8F9FC4;border:2px dashed #455B8A"></span>
+              Esmaecido e tracejado = caminho podado (na árvore original)
+            </li>
+            <li class="flex items-center gap-2.5">
+              <span class="w-6 h-1.5 rounded-full shrink-0" style="background:#253C6D"></span>
+              Caminho dominante (maior volume)
+            </li>
+            <li class="flex items-center gap-2.5">
+              <span class="text-stone-400">largura ∝ volume · % na aresta = % de todos os processos que chegaram até ali (só diminui ao descer)</span>
+            </li>
+          </ul>
+        </div>
+
+        <!-- gatilhos -->
+        <div class="bg-white rounded-2xl border border-brand-100 shadow-sm p-4">
+          <h2 class="text-sm font-bold text-stone-700 mb-1 flex items-center gap-2">
+            <span class="w-1.5 h-4 rounded-full bg-brand-500"></span> Gatilhos pré-conclusão
+          </h2>
+          <p class="text-[11px] text-stone-400 mb-2.5">andamento anterior → volume | μ dias</p>
+          <ul id="gatilhos" class="space-y-2 text-xs text-stone-600">
+            <li class="text-stone-400">—</li>
+          </ul>
+        </div>
+      </aside>
+    </section>
+
+    <footer class="pt-2 pb-10 text-center text-xs text-stone-400">
+      Fonte: JSONs de processos em
+      <code class="px-1.5 py-0.5 rounded bg-brand-50 text-brand-700">outputs_json/</code>
+      · Backend Flask · Visualização vis-network
+    </footer>
+  </main>
+
+  <script>
+    /* =====================================================================
+       Árvore de fluxo interativa — cliente (vis-network + Fetch API)
+       ===================================================================== */
+    const API = {
+      assuntos: '/api/assuntos',
+      arvore: '/api/arvore',
+      recarregar: '/api/recarregar',
+    };
+
+    // ------------------------------- estado -------------------------------
+    let network = null;        // instância do vis-network
+    let nodesDS = null;        // DataSet de nós
+    let edgesDS = null;        // DataSet de arestas
+    let dados = null;          // payload atual da API
+    let nosDominantes = new Set();
+    let baseNos = new Map(), baseArestas = new Map(), paiDe = new Map();
+    let caminhoSel = [];          // nós do caminho escolhido (raiz → nó clicado)
+    let original = null;          // árvore SEM poda (min-n 1, todas as profundidades) do assunto atual
+    let podada = null;            // árvore gerada com os parâmetros de poda escolhidos
+    let vendoOriginal = false;    // qual das duas está na tela
+    const cacheOriginal = new Map();   // assunto -> árvore original (evita refazer a chamada)
+    let idsPodados = new Set();   // na árvore original: nós que a poda removeu (ficam esmaecidos)
+    let focoDominante = false;   // botão 'Focar dominante' (esmaece o que está fora do caminho mais comum)
+
+    const $ = (id) => document.getElementById(id);
+
+    // --------------------------- paleta (laranja) --------------------------
+    const LARANJA = ['#DDE3EF', '#B9C4DC', '#8F9FC4', '#6A7FAE',
+                     '#455B8A', '#30497D', '#253C6D', '#1B2D54'];
+    const COR = {
+      inicioBg: '#1B2D54', inicioBorda: '#121F3B',
+      conclusaoBg: '#F2842F', conclusaoBorda: '#C25F12',
+      desfechoBorda: '#121F3B',
+      outrosBg: '#D6D3D1', outrosBorda: '#A8A29E',
+      caminho: '#00B8D4', dominante: '#253C6D', normal: '#B9C4DC', gatilho: '#F2842F',
+      fonteClara: '#FFFFFF', fonteEscura: '#121F3B',
+    };
+
+    // ----------------------------- utilidades -----------------------------
+    function corPorNivel(depth, dmax) {
+      const t = dmax > 0 ? depth / dmax : 0;
+      const i = Math.round(t * (LARANJA.length - 1));
+      return LARANJA[Math.min(LARANJA.length - 1, Math.max(1, i))];
+    }
+
+    function truncar(txt, max) {
+      txt = String(txt || '').trim();
+      return txt.length > max ? txt.slice(0, max - 1).trim() + '…' : txt;
+    }
+
+    function fmtPct(v) {
+      return (Number.isInteger(v) ? v.toFixed(0) : v.toFixed(1)) + '%';
+    }
+
+    // Rótulo FIXO da aresta: % de TODOS os processos do assunto que chegaram até o
+    // nó de destino (acumulado). Só diminui ao descer na árvore e é o mesmo número
+    // que aparece dentro do bloco de destino.
+    function rotuloAresta(e) {
+      const p = numOrNull(e.pct);
+      return p === null ? '' : fmtPct(p);
+    }
+
+    // ---- helpers numéricos: nunca deixam NaN/undefined chegar à tela ----
+    function numOrNull(v) {
+      if (v === null || v === undefined || v === '') return null;
+      const x = Number(v);
+      return Number.isFinite(x) ? x : null;
+    }
+
+    // fração 0..1 (ex.: p_saida) -> "75.0%" (com `dec` casas); null se inválido
+    function pctFrac(v, dec) {
+      const x = numOrNull(v);
+      return x === null ? null : (x * 100).toFixed(dec === undefined ? 1 : dec) + '%';
+    }
+
+    // probabilidades muito pequenas (caminhos longos) continuam legíveis
+    function pctSmart(fr) {
+      const x = numOrNull(fr);
+      if (x === null) return null;
+      const p = x * 100;
+      if (p === 0) return '0%';
+      if (p < 0.01) return '<0.01%';
+      if (p < 1) return p.toFixed(2) + '%';
+      return p.toFixed(1) + '%';
+    }
+
+    // mostra o motivo da falha no próprio quadro da árvore (em vez de ficar mudo)
+    function mostrarErroVazio(titulo, detalhe) {
+      $('vazio-titulo').textContent = titulo;
+      $('vazio-sub').textContent = detalhe;
+      $('vazio').classList.remove('hidden');
+    }
+
+    function mostrarOverlay(mostrar, texto) {
+      const ov = $('overlay');
+      ov.classList.toggle('hidden', !mostrar);
+      ov.classList.toggle('flex', mostrar);
+      if (texto) $('overlay-texto').textContent = texto;
+    }
+
+    // --------------------------- carga de dados ---------------------------
+    async function carregarAssuntos() {
+      const sel = $('assunto');
+      if (location.protocol === 'file:') {
+        sel.innerHTML = '<option value="">Servidor não encontrado</option>';
+        mostrarErroVazio('Abra pelo servidor Flask, não pelo arquivo',
+          'Rode "py webapp/app.py" e acesse http://localhost:5000 no navegador. ' +
+          'Abrir o index.html direto (file://) não alcança a API.');
+        return;
+      }
+      try {
+        const r = await fetch(API.assuntos);
+        if (!r.ok) throw new Error('falha ao listar os assuntos');
+        const j = await r.json();
+        sel.innerHTML = j.assuntos.map((a) =>
+          '<option value="' + a.assunto.replace(/"/g, '&quot;') + '">' +
+          a.assunto + ' — ' + a.processos + ' processo(s)</option>'
+        ).join('');
+        sel.disabled = false;
+        if (!j.assuntos.length) {
+          mostrarErroVazio('Nenhum assunto encontrado',
+            'O servidor respondeu, mas não leu nenhum processo. Confira a pasta outputs_json e o terminal.');
+        }
+        $('badge-dados').textContent =
+          j.lidos + ' processos · ' + j.assuntos.length + ' assuntos';
+      } catch (e) {
+        sel.innerHTML = '<option value="">Erro ao carregar assuntos</option>';
+        mostrarErroVazio('Não consegui falar com o servidor',
+          'Confirme que "py webapp/app.py" está rodando e veja o erro no terminal. (' + e.message + ')');
+        console.error(e);
+      }
+    }
+
+    // --------------------------- gerar a árvore ---------------------------
+    async function gerarArvore() {
+      const assunto = $('assunto').value;
+      if (!assunto) return;
+
+      const btn = $('btn-gerar');
+      btn.disabled = true;
+      $('btn-gerar-spin').classList.remove('hidden');
+      $('btn-gerar-txt').textContent = 'Processando…';
+      mostrarOverlay(true, 'Processando os caminhos mais comuns…');
+
+      try {
+        const url = API.arvore
+          + '?assunto=' + encodeURIComponent(assunto)
+          + '&min_n=' + $('min-n').value
+          + '&max_depth=' + $('max-depth').value;
+
+        const r = await fetch(url);
+        const j = await r.json();
+        if (!r.ok) throw new Error(j.erro || ('HTTP ' + r.status));
+
+        // árvore original (sem poda): guardada por assunto como referência da comparação
+        let orig = cacheOriginal.get(assunto) || null;
+        if (!orig) {
+          if ($('min-n').value === '1' && $('max-depth').value === '0') {
+            orig = j;                                   // sem poda: a própria árvore é a original
+          } else {
+            try {
+              const ro = await fetch(API.arvore + '?assunto=' + encodeURIComponent(assunto) +
+                                     '&min_n=1&max_depth=0');
+              if (ro.ok) orig = await ro.json();
+            } catch (_) { orig = null; }                // sem a original só some a comparação
+          }
+          if (orig) cacheOriginal.set(assunto, orig);
+        }
+        original = orig;
+        podada = j;
+        vendoOriginal = false;
+
+        original = orig;
+        podada = j;
+        vendoOriginal = false;
+
+        // --- AJUSTE DINÂMICO DA PROFUNDIDADE (já feito) ---
+        const sliderDepth = $('max-depth');
+        if (sliderDepth && original && original.profundidade_max) {
+          sliderDepth.max = original.profundidade_max;
+          if (Number(sliderDepth.value) > original.profundidade_max) {
+            sliderDepth.value = 0;
+            $('max-depth-val').textContent = '0';
+          }
+        }
+
+        // --- NOVO: AJUSTE DINÂMICO DO VOLUME MÍNIMO (min-n) ---
+        const sliderMinN = $('min-n');
+        if (sliderMinN && original && original.total) {
+          // Define o teto máximo do slider como sendo por ex. 20% do total de processos (ou defina outro teto ideal)
+          // Garantimos um teto mínimo de 10 e máximo de 200 para não ficar excessivo
+          const tetoDinamico = Math.min(200, Math.max(10, Math.round(original.total * 0.15)));
+          sliderMinN.max = tetoDinamico;
+          
+          // Se o valor atual do slider passou do novo teto, reseta para um valor seguro (ex: 3)
+          if (Number(sliderMinN.value) > tetoDinamico) {
+            sliderMinN.value = 3;
+            $('min-n-val').textContent = '3';
+          }
+        }
+        // -----------------------------------------------------
+
+        dados = j;
+        renderizar(j);
+        atualizarComparativo();
+
+        dados = j;
+        renderizar(j);
+        atualizarComparativo();
+        previaPoda();
+      } catch (e) {
+        alert('Não foi possível gerar a árvore:\n' + e.message);
+        console.error(e);
+      } finally {
+        mostrarOverlay(false);
+        btn.disabled = false;
+        $('btn-gerar-spin').classList.add('hidden');
+        $('btn-gerar-txt').textContent = 'Gerar árvore';
+      }
+    }
+
+// ------------------------- desenhar a árvore --------------------------
+    // Garante que TODOS os nós/arestas tragam métricas de Markov válidas.
+    // Se o backend não enviar algum campo (payload antigo), é recalculado aqui
+    // a partir de peso/processos: P(v|u) = peso(u->v) / n(u).
+    function normalizarMarkov(j) {
+      j.nodes = j.nodes || [];
+      j.edges = j.edges || [];
+      const porId = new Map(j.nodes.map((n) => [n.id, n]));
+
+      // 1) arestas: probabilidade condicional P(v|u)
+      j.edges.forEach((e) => {
+        const pai = porId.get(e.from);
+        let p = numOrNull(e.prob);
+        if (p === null && pai && numOrNull(pai.n) > 0) {
+          const peso = numOrNull(e.peso);
+          p = peso === null ? null : peso / pai.n;
+        }
+        e.prob = (p === null) ? null : Math.min(1, Math.max(0, p));
+        e.prob_pct = e.prob === null ? null : e.prob * 100;
+        if (!e.prob_label && e.prob !== null) e.prob_label = pctFrac(e.prob, 0);
+      });
+
+      // 2) soma das transições de saída por nó (base do p_saida)
+      const saida = new Map();
+      j.edges.forEach((e) => {
+        if (e.prob !== null) saida.set(e.from, (saida.get(e.from) || 0) + e.prob);
+      });
+
+      // 3) nós: prob_entrada + chances de continuar/encerrar
+      j.nodes.forEach((n) => {
+        if (numOrNull(n.prob_entrada) === null) {
+          const entrada = j.edges.find((e) => e.to === n.id);
+          n.prob_entrada = (n.depth === 0) ? 1
+            : (entrada ? numOrNull(entrada.prob) : null);
+        }
+        if (numOrNull(n.p_saida) === null) {
+          const s = saida.get(n.id);
+          n.p_saida = (s === undefined) ? 0 : Math.min(1, s);
+        }
+        if (numOrNull(n.p_parada) === null) {
+          n.p_parada = Math.max(0, 1 - (numOrNull(n.p_saida) || 0));
+        }
+        n.prob_entrada_label = (n.depth === 0)
+          ? '100.0% (raiz)' : (pctFrac(n.prob_entrada, 1) || '—');
+      });
+      return j;
+    }
+
+    function renderizar(j) {
+      if (typeof vis === 'undefined') {
+        throw new Error('a biblioteca vis-network não carregou (internet/CDN bloqueado?)');
+      }
+      normalizarMarkov(j);   // garante as métricas de Markov em todo o payload
+      const dmax = j.profundidade_max || 1;
+      const maxPeso = j.edges.reduce((m, e) => Math.max(m, e.peso), 1);
+
+      // nós que pertencem ao caminho dominante
+      nosDominantes = new Set([0]);
+      j.edges.forEach((e) => {
+        if (e.dominante) { nosDominantes.add(e.from); nosDominantes.add(e.to); }
+      });
+
+      // na árvore original, marca o que a poda removeu
+      idsPodados = (original && podada && j === original && original !== podada)
+        ? calcularPodados() : new Set();
+
+      const nos = j.nodes.map((n) => {
+        const nivel = n.depth === 0 ? COR.inicioBg : corPorNivel(n.depth, dmax);
+        const fundo = n.conclusao ? COR.conclusaoBg : (n.outros ? COR.outrosBg : nivel);
+        const borda = n.conclusao ? COR.conclusaoBorda
+                    : n.desfecho ? COR.desfechoBorda
+                    : n.outros ? COR.outrosBorda : '#8F9FC4';
+        
+        const idxNivel = LARANJA.indexOf(nivel);
+        const fonte = (n.depth === 0 || idxNivel >= 4) ? COR.fonteClara
+                    : (n.outros ? '#57534E' : COR.fonteEscura);
+
+        const tracejado = n.outros || idsPodados.has(n.id);
+        let rotulo = (n.conclusao ? '◆ ' : '') + truncar(n.label, 30)
+                   + '\n' + n.n + ' · ' + fmtPct(n.pct);
+        if (n.desfecho) rotulo += ' ◆';
+        if (n.truncado) rotulo += ' ⋯';
+
+        return {
+          id: n.id,
+          label: rotulo,
+          title: tooltipEl(tooltipNo(n)),
+          shape: 'box',
+          level: n.depth,
+          color: {
+            background: fundo,
+            border: borda,
+            highlight: { background: '#6A7FAE', border: '#253C6D' },
+            hover: { background: '#8F9FC4', border: '#30497D' },
+          },
+          font: {
+            color: fonte, size: n.depth === 0 ? 14 : 12,
+            face: 'Inter, system-ui, sans-serif',
+          },
+          borderWidth: n.desfecho ? 4 : (n.depth === 0 || n.conclusao ? 2.5 : 1.5),
+          borderWidthSelected: 4,
+          shapeProperties: { borderRadius: 9, borderDashes: tracejado ? [5, 4] : false },
+          margin: { top: 8, bottom: 8, left: 12, right: 12 },
+          widthConstraint: { maximum: 215 },
+        };
+      });
+
+const arestas = j.edges.map((e) => {
+        const frac = e.peso / maxPeso;
+        let largura = 1 + 7 * Math.pow(frac, 0.7);
+        let cor = COR.normal;
+        if (e.gatilho) cor = COR.gatilho;
+        if (e.dominante) { cor = COR.dominante; largura *= 1.7; }
+        const destaque = e.dominante || e.gatilho;
+
+        const textoRotulo = rotuloAresta(e);   // % acumulada, sempre visível
+
+        return {
+          id: e.from + '-' + e.to,
+          from: e.from, to: e.to,
+          width: largura,
+          label: textoRotulo,
+          font: {
+            size: 11, color: '#253C6D', align: 'middle', bold: true,
+            face: 'Inter, system-ui, sans-serif',
+            strokeWidth: 3, strokeColor: '#FFFFFF',
+          },
+          title: tooltipAresta(e),
+          color: {
+            color: cor, highlight: '#253C6D', hover: '#30497D',
+            opacity: destaque ? 0.95 : 0.5,
+          },
+          arrows: { to: { enabled: true, scaleFactor: 0.5 } },
+          smooth: {
+            enabled: true, type: 'cubicBezier',
+            forceDirection: 'vertical', roundness: 0.45,
+          },
+        };
+      });
+
+      baseNos = new Map(nos.map((n) => [n.id, { color: n.color, borderWidth: n.borderWidth }]));
+      baseArestas = new Map(arestas.map((a) => [a.id, { cor: a.color.color, width: a.width, font: a.font }]));
+      paiDe = new Map(j.edges.map((e) => [e.to, e.from]));
+      caminhoSel = [];
+      nodesDS = new vis.DataSet(nos);
+      edgesDS = new vis.DataSet(arestas);
+
+
+
+      
+      const opcoes = {
+        layout: {
+          hierarchical: {
+            enabled: true, direction: 'UD', sortMethod: 'directed',
+            levelSeparation: 150, nodeSpacing: 190, treeSpacing: 240,
+            blockShifting: true, edgeMinimization: true,
+            parentCentralization: true,
+          },
+        },
+        physics: false,
+        interaction: {
+          hover: true, zoomView: true, dragView: true, dragNodes: true,
+          tooltipDelay: 120, keyboard: true,
+        },
+        nodes: {
+          shape: 'box',
+          // --- EFEITO DE SELEÇÃO (QUANDO CLICA) ---
+          chosen: {
+            node: function(values, id, selected, hovering) {
+              // Quando o nó é selecionado, aplicamos a borda verde-água (#00E5FF) e uma sombra com efeito blur
+              values.borderColor = '#00E5FF';
+              values.borderWidth = 4;
+              values.shadow = true;
+              values.shadowColor = 'rgba(0, 229, 255, 0.6)'; // Efeito "neon/blur" em volta
+              values.shadowSize = 15;                       // Intensidade do desfoque (blur)
+            }
+          },
+          shadow: { enabled: true, color: 'rgba(48,73,125,.13)', size: 8, x: 0, y: 3 },
+        },
+        edges: { selectionWidth: 2 },
+      };
+
+      network = new vis.Network($('rede'), { nodes: nodesDS, edges: edgesDS }, opcoes);
+
+      network.on('click', (p) => {
+        if (p.nodes.length) {
+          selecionarNo(p.nodes[0]);
+        } else {
+          caminhoSel = [];
+          limparDetalhe();
+          aplicarModoDominante(focoDominante);
+        }
+      });
+      
+      network.once('afterDrawing', () => {
+        network.fit({ animation: { duration: 600, easingFunction: 'easeInOutQuad' } });
+      });
+
+      $('vazio').classList.add('hidden');
+      $('metricas').classList.remove('hidden');
+      atualizarMetricas(j);
+      atualizarGatilhos(j);
+      aplicarModoDominante(focoDominante);
+      limparDetalhe();
+    }
+
+    // ------------------------------ helpers -------------------------------
+    // ------------------- comparativo: original × podada -------------------
+    const fmtN = (v) => Number(v).toLocaleString('pt-BR');
+    const fmtP = (v) => v.toFixed(1).replace('.', ',') + '%';
+
+    // ---------------- poda: prévia ao vivo e caminhos podados ----------------
+    // Regra do servidor (igual aqui): um nó fica se pelo menos `min-n` processos
+    // passaram por ele. Como n nunca cresce descendo, todo ancestral de um nó
+    // mantido também é mantido — os caminhos sempre saem da raiz sem "buracos".
+    function previaPoda() {
+      const el = $('previa-poda');
+      if (!el) return;
+      if (!original) { el.classList.add('hidden'); return; }
+      const minN = Number($('min-n').value), maxD = Number($('max-depth').value);
+      const nodes = original.nodes;
+      const pai = new Map(original.edges.map((e) => [e.to, e.from]));
+      const ok = new Map(), comRaros = new Set();
+      let mantidos = 0;
+      nodes.forEach((n) => {                         // ids em pré-ordem: pai antes do filho
+        if (n.id === 0) { ok.set(0, true); mantidos++; return; }
+        const p = pai.get(n.id);
+        const pOk = ok.get(p) && !(maxD && nodes[p].depth >= maxD);
+        if (pOk && n.n >= minN) { ok.set(n.id, true); mantidos++; }
+        else if (pOk) comRaros.add(p);               // filho raro -> vira "Outros"
+      });
+     // const total = mantidos + comRaros.size;
+     // el.innerHTML = 'Só ficam os caminhos percorridos por <b>pelo menos ' + minN +
+       // ' processo' + (minN > 1 ? 's' : '') + '</b>' +
+        //(maxD ? ' e até a profundidade <b>' + maxD + '</b>' : '') +
+        //': <b>' + fmtN(total) + '</b> de ' + fmtN(nodes.length) + ' nós (' +
+        //fmtP(nodes.length ? total / nodes.length * 100 : 100) +
+        //'). Os caminhos mais raros ficam agrupados em “Outros” (' + fmtN(comRaros.size) + ').';
+      //elq.classList.remove('hidden');
+    }
+
+    // ids da árvore ORIGINAL que não existem na podada (comparando o caminho de rótulos)
+    function calcularPodados() {
+      const chaves = (j) => {
+        const por = new Map(j.nodes.map((n) => [n.id, n]));
+        const pai = new Map(j.edges.map((e) => [e.to, e.from]));
+        const k = new Map();
+        j.nodes.forEach((n) => {                     // pré-ordem: o pai já tem chave
+          k.set(n.id, n.id === 0 ? '' : k.get(pai.get(n.id)) + '\u0001' + n.label);
+        });
+        return k;
+      };
+      const kp = chaves(podada);
+      const mantidas = new Set();
+      podada.nodes.forEach((n) => { if (!n.outros) mantidas.add(kp.get(n.id)); });
+      const ko = chaves(original);
+      const podados = new Set();
+      original.nodes.forEach((n) => { if (n.id !== 0 && !mantidas.has(ko.get(n.id))) podados.add(n.id); });
+      return podados;
+    }
+
+    function resumoArvore(j) {
+      return { processos: j.total, nos: j.nodes.length, prof: j.profundidade_max };
+    }
+
+    // célula de um indicador; `ref` (valor da original) gera a % ao lado
+    function celulaIndicador(valor, ref) {
+      let extra = '', tip = '';
+      if (ref !== undefined) {
+        const pc = ref ? valor / ref * 100 : 100, d = valor - ref;
+        extra = '<span class="text-[11px] font-semibold text-brand-600">' + fmtP(pc) + '</span>';
+        tip = d === 0 ? 'sem alteração' : (d < 0 ? '−' : '+') + fmtN(Math.abs(d)) + ' em relação à original';
+      }
+      return '<div class="flex items-baseline gap-1.5" title="' + tip + '">' +
+        '<span class="text-base font-bold text-stone-800 tabular-nums">' + fmtN(valor) + '</span>' + extra + '</div>';
+    }
+
+    const COLS_CMP = 'grid grid-cols-[96px_repeat(3,minmax(0,1fr))] items-center gap-3 px-2.5';
+
+    function linhaBlocos(titulo, r, ref, ativo) {
+      const tag = ativo
+        ? '<span class="ml-1 px-1.5 py-0.5 rounded bg-brand-500 text-white text-[9px] font-semibold normal-case align-middle">em exibição</span>'
+        : '';
+      const r2 = ref || {};
+      return '<div class="' + COLS_CMP + ' py-1.5 rounded-lg ' +
+          (ativo ? 'bg-brand-50 ring-1 ring-brand-300' : 'bg-stone-50') + '">' +
+        '<p class="text-xs font-bold text-stone-600 leading-tight">' + titulo + '<br>' + tag + '</p>' +
+        celulaIndicador(r.processos, r2.processos) +
+        celulaIndicador(r.nos, r2.nos) +
+        celulaIndicador(r.prof, r2.prof) +
+      '</div>';
+    }
+
+    function cabecalhoCmp() {
+      return '<div class="' + COLS_CMP + ' text-[10px] uppercase tracking-wide text-stone-400 font-semibold">' +
+        '<span></span><span>Processos</span><span>Nós</span><span>Prof. máx.</span></div>';
+    }
+
+    function atualizarComparativo() {
+      const bloco = $('comparativo');
+      if (!original || !podada) { bloco.classList.add('hidden'); return; }
+      const o = resumoArvore(original), p = resumoArvore(podada);
+      const igual = o.nos === p.nos && o.prof === p.prof;
+
+      $('cmp-tabela').innerHTML = cabecalhoCmp() +
+        linhaBlocos('Original', o, undefined, vendoOriginal) +
+        linhaBlocos('Podada', p, o, !vendoOriginal);
+
+      const agrupados = podada.nodes.filter((n) => n.outros).reduce((s, n) => s + n.n, 0);
+      const mantido = o.nos ? p.nos / o.nos * 100 : 100;
+      $('cmp-barra').style.width = Math.max(2, Math.min(100, mantido)) + '%';
+      $('cmp-barra-txt').textContent = fmtN(p.nos) + ' de ' + fmtN(o.nos) + ' nós (' + fmtP(mantido) + ')';
+      $('cmp-resumo').textContent = igual
+        ? 'Nenhuma poda aplicada: a árvore podada é igual à original.'
+        : 'A poda manteve ' + fmtP(mantido) + ' dos nós e reduziu a profundidade de ' +
+          o.prof + ' para ' + p.prof + '. ' +
+          fmtN(agrupados) + ' processo(s) (' + fmtP(p.processos ? agrupados / p.processos * 100 : 0) +
+          ') saem dos caminhos principais em algum ponto e aparecem agrupados em “Outros”.' +
+          (vendoOriginal ? ' Nesta visão, os caminhos mantidos estão em destaque; os podados ficam esmaecidos e tracejados.' : '');
+
+      const btn = $('btn-original');
+      btn.disabled = igual;
+      btn.textContent = vendoOriginal ? 'Voltar à árvore podada' : 'Ver árvore original';
+      bloco.classList.remove('hidden');
+    }
+
+    // troca a árvore da tela sem nova chamada ao servidor
+    function alternarOriginal() {
+      if (!original || !podada) return;
+      vendoOriginal = !vendoOriginal;
+      dados = vendoOriginal ? original : podada;
+      renderizar(dados);
+      atualizarComparativo();
+    }
+
+    function caminhoAte(id) {
+      const c = [];
+      for (let x = id; x !== undefined && c.length < 10000; x = paiDe.get(x)) c.push(x);
+      return c.reverse();
+    }
+    // seleciona um nó (clique na árvore ou numa rota): zoom, detalhes e caminho destacado
+    function selecionarNo(id) {
+      if (!network || !acharNo(id)) return;
+      network.selectNodes([id]);
+      network.focus(id, { scale: 1.2, animation: { duration: 800, easingFunction: 'easeInOutQuad' } });
+      caminhoSel = caminhoAte(id);
+      mostrarDetalhe(id);
+      aplicarModoDominante(focoDominante);
+    }
+
+    function acharNo(id) {
+      return ((dados && dados.nodes) || []).find((n) => n.id === id) || null;
+    }
+
+    function arestaEntrada(id) {
+      return ((dados && dados.edges) || []).find((e) => e.to === id) || null;
+    }
+
+    // vis-network só interpreta HTML no tooltip se `title` for um elemento
+    // DOM de verdade — se for string, ele escapa as tags e mostra o texto
+    // cru (foi o que estava acontecendo). Por isso montamos um <div>.
+    function tooltipEl(html) {
+      const div = document.createElement('div');
+      div.className = 'tooltip-no';
+      div.innerHTML = html;
+      return div;
+    }
+
+    function tooltipNo(n) {
+      const a = arestaEntrada(n.id);
+      const linhas = [
+        '<b>' + n.label + '</b>',
+        'Processos: <b>' + n.n + '</b> (' + fmtPct(n.pct) + ')',
+        'Profundidade: ' + n.depth,
+      ];
+      if (n.depth > 0) {
+        const p = numOrNull(n.prob_entrada) !== null
+          ? numOrNull(n.prob_entrada) : (a ? numOrNull(a.prob) : null);
+        linhas.push('P(este&#8202;|&#8202;anterior) = <b>' +
+                    (pctFrac(p, 1) || '—') + '</b>');
+      }
+      const saida = pctFrac(n.p_saida, 1);
+      if (saida) linhas.push('Segue adiante: ' + saida);
+      if (a && numOrNull(a.dias) !== null) {
+        linhas.push('μ ' + a.dias + ' dia(s) desde o andamento anterior');
+      }
+      if (n.conclusao) linhas.push('• Conclusão (gatilho)');
+      if (n.desfecho) linhas.push('• Desfecho (último movimento)');
+      if (n.outros) linhas.push('• Rotas raras agregadas');
+      if (n.truncado) linhas.push('• Continua além da profundidade exibida');
+      return linhas.join('<br>');
+    }
+
+    function escHtml(t) {
+      return String(t == null ? '' : t).replace(/[&<>"']/g, (c) => (
+        { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function chip(texto, classes) {
+      return '<span class="inline-block px-2 py-0.5 rounded-md text-[11px] font-semibold '
+             + classes + '">' + texto + '</span>';
+    }
+
+    // linha <dt>/<dd> do painel de detalhes
+    function linhaDetalhe(rotulo, valorHtml) {
+      return '<div class="flex justify-between gap-3">' +
+             '<dt class="text-stone-400">' + rotulo + '</dt>' +
+             '<dd class="text-right">' + valorHtml + '</dd></div>';
+    }
+
+function mostrarDetalhe(id) {
+      const n = acharNo(id);
+      if (!n) return;
+      const a = arestaEntrada(id);
+      
+      const chips = [];
+      if (n.conclusao) chips.push(chip('Conclusão', 'bg-[#F2842F]/20 text-[#B4570F]'));
+      if (n.desfecho) chips.push(chip('Desfecho', 'bg-green-100 text-green-700'));
+      if (n.outros) chips.push(chip('Rotas raras', 'bg-stone-200 text-stone-600'));
+      if (n.truncado) chips.push(chip('Continua…', 'bg-brand-100 text-brand-700'));
+      if (nosDominantes.has(n.id) && n.id !== 0) {
+        chips.push(chip('Caminho dominante', 'bg-brand-100 text-brand-700'));
+      }
+
+      // P(este | anterior) foi removido daqui a pedido
+      const pSaidaStr = pctFrac(n.p_saida, 1) || '—';
+      const diasTxt = (a && numOrNull(a.dias) !== null) ? a.dias + ' d' : '—';
+
+      $('detalhe').innerHTML =
+        '<p class="font-semibold text-stone-700 text-sm mb-2">' + n.label + '</p>' +
+        (chips.length ? '<div class="flex flex-wrap gap-1.5 mb-3">' + chips.join('') + '</div>' : '') +
+        '<dl class="space-y-1.5">' +
+          linhaDetalhe('Processos',
+            '<span class="font-semibold text-stone-700">' + n.n + ' (' + fmtPct(n.pct) + ')</span>') +
+          linhaDetalhe('Posição (profundidade)',
+            '<span class="font-semibold text-stone-700">' + n.depth + '</span>') +
+          linhaDetalhe('Segue adiante',
+            '<span class="font-semibold text-stone-700">' + pSaidaStr + '</span>') +
+          linhaDetalhe('μ dias da transição',
+            '<span class="font-semibold text-stone-700">' + diasTxt + '</span>') +
+        '</dl>';
+
+      // Preencher o painel de rotas alternativas (Próximos passos prováveis)
+      const containerRotas = $('rotas-alternativas');
+      if (n.rotas_seguintes && n.rotas_seguintes.length > 0) {
+        containerRotas.innerHTML = n.rotas_seguintes.map((r, index) => {
+          const badgeCor = index === 0 ? 'bg-brand-50 text-brand-700 border-brand-200' : 'bg-stone-50 text-stone-600 border-stone-200';
+          const tipoRota = index === 0 ? 'Principal' : `Alternativa ${index + 1}`;
+          const diasR = (numOrNull(r.dias) !== null) ? ` · μ ${r.dias}d` : '';
+          
+          const ok = r.destino_id !== null && r.destino_id !== undefined;
+          const interacao = ok
+            ? 'cursor-pointer hover:border-[#00B8D4] hover:shadow-sm focus:outline-none focus:ring-2 focus:ring-[#00B8D4]'
+            : 'opacity-60 cursor-not-allowed';
+          const dica = ok ? 'Clique para destacar este caminho na árvore'
+                          : 'Aumente o max-depth para explorar esta rota';
+          return `<button type="button" ${ok ? `data-destino="${r.destino_id}"` : 'disabled'} title="${dica}"
+            class="w-full text-left p-2.5 rounded-xl border ${badgeCor} space-y-1 transition ${interacao}">
+            <div class="flex items-center justify-between font-semibold">
+              <span>${tipoRota}: ${r.prob_pct}%</span>
+              <span class="text-[10px] px-1.5 py-0.5 rounded bg-white/80 border border-stone-200">${r.peso} proc.</span>
+            </div>
+            <p class="text-stone-700 font-medium truncate" title="${escHtml(r.destino_label)}">${escHtml(r.destino_label)}</p>
+            <p class="text-[10px] text-stone-400">P(v|u) = ${r.prob}${diasR}</p>
+          </button>`;
+        }).join('');
+      } else {
+        containerRotas.innerHTML = '<span class="text-stone-400">Este é um nó final (sem saídas mapeadas).</span>';
+      }
+    }
+    document.addEventListener('click', (ev) => {
+      const card = ev.target.closest && ev.target.closest('#rotas-alternativas [data-destino]');
+      if (card) selecionarNo(Number(card.dataset.destino));
+    });
+
+    function limparDetalhe() {
+      $('detalhe').innerHTML =
+        '<span class="text-stone-400">Clique em um nó da árvore para ver os detalhes.</span>';
+      $('rotas-alternativas').innerHTML =
+        '<span class="text-stone-400">Clique em um nó da árvore para ver as opções.</span>';
+    }
+
+
+   function atualizarMetricas(j) {
+     
+
+      // seletor de μ dias: "1ª conclusão" ou uma posição (nível) específica
+      const sel = $('sel-dias');
+      const anterior = sel.value;
+      let opcoes = '<option value="conclusao">1ª conclusão</option>';
+      
+      for (let k = 2; k <= (j.profundidade_max || 0); k++) {
+        opcoes += '<option value="' + k + '">Posição ' + k + '</option>';
+      }
+      
+      sel.innerHTML = opcoes;
+      sel.value = [...sel.options].some((o) => o.value === anterior)
+        ? anterior : 'conclusao';
+      atualizarMediaDias();
+
+      // P(caminho dominante) = Π P(v|u) das arestas do caminho dominante.
+      // Um fator ausente NÃO é descartado (descartar inflaria o produto).
+      const porId = new Map((j.nodes || []).map((n) => [n.id, n]));
+      const arestasDomin = (j.edges || []).filter((e) => e.dominante);
+      const el = $('m-p-dominante');
+      let pDomin = 1;
+      let temInvalido = false;
+      arestasDomin.forEach((e) => {
+        const pai = porId.get(e.from);
+        const p = numOrNull(e.prob) !== null ? numOrNull(e.prob)
+          : (pai && numOrNull(pai.n) > 0
+             ? Math.min(1, numOrNull(e.peso) / pai.n) : null);
+        if (p === null) { temInvalido = true; return; }
+        pDomin *= Math.min(1, Math.max(0, p));
+      });
+      if (!arestasDomin.length || temInvalido) {
+        el.textContent = '—';
+        el.title = arestasDomin.length
+          ? 'Probabilidade indisponível para uma das transições do caminho dominante.'
+          : 'Nenhum caminho dominante definido para esta árvore.';
+      } else {
+        el.textContent = pctSmart(pDomin);
+        el.title = 'Produto de ' + arestasDomin.length +
+          ' transições do caminho dominante (' + pDomin.toExponential(3) + ')';
+      }
+    }    
+    // μ dias das transições que CHEGAM na posição k, ponderada pelo volume
+    function mediaDiasPorPosicao(j, k) {
+      const porId = new Map((j.nodes || []).map((n) => [n.id, n]));
+      let soma = 0, peso = 0;
+      (j.edges || []).forEach((e) => {
+        const d = numOrNull(e.dias), w = numOrNull(e.peso);
+        const alvo = porId.get(e.to);
+        if (d === null || w === null || !alvo || alvo.depth !== k) return;
+        soma += d * w;
+        peso += w;
+      });
+      return peso ? { media: soma / peso, n: peso } : null;
+    }
+
+    function atualizarMediaDias() {
+      if (!dados) return;
+      const v = $('sel-dias').value;
+      const el = $('m-tempo');
+      if (v === 'conclusao') {
+        el.textContent = (dados.tempo && dados.tempo.n)
+          ? dados.tempo.media.toFixed(1) + ' d (n=' + dados.tempo.n + ')' : '—';
+        return;
+      }
+      const r = mediaDiasPorPosicao(dados, Number(v));
+      el.textContent = r ? r.media.toFixed(1) + ' d (n=' + r.n + ')' : '—';
+    }
+
+    function atualizarGatilhos(j) {
+      const ul = $('gatilhos');
+      if (!j.gatilhos || !j.gatilhos.length) {
+        ul.innerHTML = '<li class="text-stone-400">Nenhum gatilho detectado.</li>';
+        return;
+      }
+      ul.innerHTML = j.gatilhos.map((g) => {
+        const d = (g.dias === null || g.dias === undefined) ? '—' : g.dias.toFixed(1) + ' d';
+        return '<li class="flex items-start gap-2">' +
+          '<span class="mt-1.5 w-1.5 h-1.5 rounded-full bg-brand-500 shrink-0"></span>' +
+          '<span><span class="font-medium text-stone-700">' + truncar(g.movimento, 48) + '</span>' +
+          '<br><span class="text-stone-400">' + g.n + ' processos · μ ' + d +
+          ' · pos. ' + g.prof.toFixed(1) + '</span></span></li>';
+      }).join('');
+    }
+
+    function aplicarModoDominante(ativo) {
+      if (!nodesDS || !edgesDS || !dados) return;
+      const noCam = new Set(caminhoSel);
+      nodesDS.update(dados.nodes.map((n) => {
+        const dentro = !ativo || nosDominantes.has(n.id) || noCam.has(n.id);
+        const base = baseNos.get(n.id) || {};
+        const u = { id: n.id,
+          opacity: noCam.has(n.id) ? 1 : idsPodados.has(n.id) ? 0.2 : (dentro ? 1 : 0.16) };
+        if (noCam.has(n.id) && caminhoSel.length > 1) {
+          u.color = Object.assign({}, base.color, { border: COR.caminho });
+          u.borderWidth = Math.max(base.borderWidth || 1, 3.5);
+        } else {
+          u.color = base.color;
+          u.borderWidth = base.borderWidth;
+        }
+        return u;
+      }));
+      edgesDS.update(dados.edges.map((e) => {
+        const id = e.from + '-' + e.to;
+        const base = baseArestas.get(id);
+        const naRota = noCam.has(e.from) && noCam.has(e.to);
+        const dentro = !ativo || (nosDominantes.has(e.from) && nosDominantes.has(e.to)) || naRota;
+        const cor = e.dominante ? COR.dominante : (e.gatilho ? COR.gatilho : COR.normal);
+        const podE = idsPodados.has(e.to) && !naRota;
+        const opac = podE ? 0.08 : naRota ? 1 : dentro ? ((e.dominante || e.gatilho) ? 0.95 : 0.5) : 0.06;
+        return {
+          id,
+          width: naRota ? Math.max(base.width, 4.5) : base.width,
+          color: { color: naRota ? COR.caminho : cor, opacity: opac },
+          font: Object.assign({}, base.font, { color: (dentro && !podE) ? '#1B2D54' : 'rgba(27,45,84,0.08)' }),
+        };
+      }));
+    }
+
+    // tooltip de uma aresta: P(v|u) + volume + prazo médio da transição
+// ------------------------------ tooltips atualizados -------------------------------
+    function tooltipAresta(e) {
+      const de = acharNo(e.from);
+      const para = acharNo(e.to);
+      const nomeDe = de ? truncar(de.label, 42) : ('#' + e.from);
+      const nomePara = para ? truncar(para.label, 42) : ('#' + e.to);
+      
+      // P(v|u): campo da aresta -> recalculado pelo nó de origem -> indisponível
+      let pVal = numOrNull(e.prob);
+      if (pVal === null && de && numOrNull(de.n) > 0) {
+        pVal = numOrNull(e.peso) / de.n;
+      }
+
+      const linhas = ['<b>Transição</b> ' + nomeDe + ' → ' + nomePara];
+      linhas.push('<b>' + fmtPct(e.pct) + '</b> de todos os processos chegaram até aqui (' + e.peso + ')');
+      if (pVal !== null) {
+        linhas.push(pctFrac(pVal, 1) + ' dos que estavam no passo anterior seguiram por este caminho');
+      }
+      if (numOrNull(e.dias) !== null) {
+        linhas.push('μ ' + e.dias + ' dia(s) na transição');
+      }
+      if (e.dominante) linhas.push('• Caminho dominante (maior volume)');
+      if (e.gatilho) linhas.push('• Gatilho: leva à Conclusão');
+      return tooltipEl(linhas.join('<br>'));
+    }
+
+    // ------------------------------ eventos -------------------------------
+    function ligarEventos() {
+      $('btn-gerar').addEventListener('click', gerarArvore);
+      $('assunto').addEventListener('change', gerarArvore);
+
+      $('min-n').addEventListener('input', (e) => {
+        $('min-n-val').textContent = e.target.value;
+        previaPoda();
+      });
+      $('max-depth').addEventListener('input', (e) => {
+        $('max-depth-val').textContent = e.target.value;
+        previaPoda();
+      });
+      // ao soltar o slider, a árvore já é refeita (o botão continua funcionando)
+      ['min-n', 'max-depth'].forEach((id) => $(id).addEventListener('change', () => {
+        if (!$('btn-gerar').disabled && $('assunto').value) gerarArvore();
+      }));
+
+      $('sel-dias').addEventListener('change', atualizarMediaDias);
+      $('btn-original').addEventListener('click', alternarOriginal);
+      $('btn-resumo').addEventListener('click', () => {
+        const r = $('cmp-resumo'), aberto = r.classList.toggle('hidden') === false;
+        $('btn-resumo').textContent = aberto ? 'Detalhes ▴' : 'Detalhes ▾';
+        $('btn-resumo').setAttribute('aria-expanded', aberto);
+      });
+
+      // altura real do cabeçalho fixo: o painel de controle gruda logo abaixo dele
+      const ajustarHdr = () => document.documentElement.style.setProperty(
+        '--hdr', document.querySelector('header').offsetHeight + 'px');
+      ajustarHdr();
+      window.addEventListener('resize', ajustarHdr);
+
+      $('btn-dominante').addEventListener('click', () => {
+        focoDominante = !focoDominante;
+        aplicarModoDominante(focoDominante);
+        $('btn-dominante').textContent = focoDominante ? 'Mostrar tudo' : 'Focar dominante';
+      });
+
+      $('btn-zoom-in').addEventListener('click', () => {
+        if (network) network.moveTo({ scale: network.getScale() * 1.25, animation: true });
+      });
+      $('btn-zoom-out').addEventListener('click', () => {
+        if (network) network.moveTo({ scale: network.getScale() / 1.25, animation: true });
+      });
+      $('btn-fit').addEventListener('click', () => {
+        if (network) network.fit({ animation: { duration: 500 } });
+      });
+
+      $('btn-recarregar').addEventListener('click', async () => {
+        mostrarOverlay(true, 'Relendo os dados…');
+        try {
+          await fetch(API.recarregar, { method: 'POST' });
+          cacheOriginal.clear();
+          await carregarAssuntos();
+          if ($('assunto').value) await gerarArvore();
+        } catch (e) {
+          alert('Erro ao recarregar: ' + e.message);
+        } finally {
+          mostrarOverlay(false);
+        }
+      });
+    }
+
+    // ------------------------------ inicial -------------------------------
+    (async function init() {
+      ligarEventos();
+      mostrarOverlay(true, 'Carregando os assuntos…');
+      await carregarAssuntos();
+      mostrarOverlay(false);
+      if ($('assunto').value) gerarArvore();
+    })();
+  </script>
+</body>
+</html>
